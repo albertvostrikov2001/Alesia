@@ -37,3 +37,5 @@ dialog{width:min(920px,calc(100% - 24px));max-height:94dvh;padding:0;border:4px 
 @keyframes emberRise{0%{opacity:0;translate:0 25px;scale:.5}25%{opacity:1}75%{opacity:.7}100%{opacity:0;translate:var(--ember-wind) -55px;scale:.25}}
 @media(max-width:620px){.lightbox-stage{--photo-height:66dvh}.fire-tongue{width:calc(var(--fire-w)*.85);height:calc(var(--fire-h)*.8)}}
 @media(prefers-reduced-motion:reduce){.photo-effects-active .frost-rim,.photo-effects-active .fire-rim{opacity:1}.photo-effects-active .frost-flake,.photo-effects-active .fire-ember{opacity:.7}.album-photo:is(:hover,:focus-visible) .fire-ember{opacity:.7}}
+.marcel-canvas,.marcel-canvas:active{cursor:pointer}
+.marcel-request{min-height:48px;display:grid;place-items:center}

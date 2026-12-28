@@ -218,18 +218,28 @@ window.MiniGames = (() => {
   }
 
   function marcel(root,env){
-    mount(root,stat('Мурчание','g-love','0%')+stat('Настроение','g-mood','♥♥♥')+stat('Поглаживания','g-strokes','0'),`<div class="marcel-request" id="marcel-request" role="status">Погладь щёчку — зажми и плавно води по огоньку ♡</div><div class="canvas-wrap"><canvas class="game-canvas marcel-canvas" tabindex="0" aria-label="Погладь Марселя. Мышь или палец: зажми и двигай по подсвеченной области. Клавиатура: 1 — щёчка, 2 — лоб, 3 — спинка, удерживай пробел."></canvas></div><div class="marcel-meters"><label>♥ Уют <progress id="marcel-love" max="100" value="0"></progress></label><label>☁ Усталость <progress id="marcel-fatigue" max="100" value="0"></progress></label></div>`, 'Гладь подсвеченную область плавно, не просто нажимай. Отпускай, чтобы Марсель передохнул. С клавиатуры: 1 / 2 / 3 выбирают место, удержание пробела — поглаживание.');
+    mount(root,stat('Мурчание','g-love','0%')+stat('Настроение','g-mood','♥♥♥')+stat('Поглаживания','g-strokes','0'),`<div class="marcel-request" id="marcel-request" role="status">Нажимай на подсвеченную щёчку — один тап, одно поглаживание ♡</div><div class="canvas-wrap"><canvas class="game-canvas marcel-canvas" tabindex="0" aria-label="Погладь Марселя: нажимай пальцем или мышью на большую подсвеченную область. Клавиатура: 1 — щёчка, 2 — лоб, 3 — спинка, пробел — подсвеченная область."></canvas></div><div class="marcel-meters"><label>♥ Уют <progress id="marcel-love" max="100" value="0"></progress></label><label>☁ Усталость <progress id="marcel-fatigue" max="100" value="0"></progress></label></div>`, 'Нажимай на подсвеченную область: один тап — одно поглаживание. Между нажатиями Марсель отдыхает. С клавиатуры: 1 / 2 / 3 — щёчка, лоб и спинка, пробел — текущая область.');
     const s=new Session(root,env),{c,ctx,point}=canvas(root);
-    const zones=[{x:253,y:255,rx:41,ry:30,name:'щёчку',key:'1'},{x:309,y:182,rx:47,ry:27,name:'лоб',key:'2'},{x:475,y:250,rx:73,ry:42,name:'спинку',key:'3'}];
-    let love=0,fatigue=0,phase=0,mistakes=0,goodDistance=0,pending=0,wrong=0,pointerId=null,previous=null,cursor=null,keyboard=false,selected=0,restUntil=0,winning=false,lastParticle=0;
+    const zones=[{x:253,y:255,rx:68,ry:54,name:'щёчку',key:'1'},{x:309,y:182,rx:70,ry:52,name:'лоб',key:'2'},{x:475,y:250,rx:100,ry:66,name:'спинку',key:'3'}];
+    let love=0,fatigue=0,phase=0,mistakes=0,taps=0,cursor=null,handUntil=0,restUntil=0,winning=false;
     const particles=[];
     const inside=(p,z)=>((p.x-z.x)/z.rx)**2+((p.y-z.y)/z.ry)**2<=1;
-    function release(){pointerId=null;previous=null;cursor=null;pending=0;wrong=0;}
-    s.on(c,'pointerdown',e=>{if(pointerId!==null)return;e.preventDefault();pointerId=e.pointerId;previous=point(e);cursor=previous;c.setPointerCapture(e.pointerId);});
-    s.on(c,'pointermove',e=>{if(e.pointerId!==pointerId||!previous)return;const next=point(e);const distance=Math.min(80,Math.hypot(next.x-previous.x,next.y-previous.y));if(inside(next,zones[phase])&&inside(previous,zones[phase]))pending+=distance;else if(next.x>180&&next.x<650&&next.y>110&&next.y<355)wrong+=distance;previous=next;cursor=next;});
-    s.rawOn(c,'pointerup',e=>{if(e.pointerId===pointerId)release();});s.rawOn(c,'pointercancel',release);s.rawOn(c,'lostpointercapture',release);
-    s.on(document,'keydown',e=>{if(['1','2','3'].includes(e.key)){selected=Number(e.key)-1;return;}if(e.key===' '){e.preventDefault();keyboard=true;}});
-    s.rawOn(document,'keyup',e=>{if(e.key===' ')keyboard=false;});s.onPause=()=>{release();keyboard=false;};
+    function pet(p){
+      if(winning||s.elapsed<restUntil)return;
+      cursor=p;handUntil=s.elapsed+.24;
+      if(!inside(p,zones[phase])){if(p.x>170&&p.x<665&&p.y>95&&p.y<365)fatigue=Math.min(100,fatigue+2);s.feedback('Сейчас Марсель просит '+zones[phase].name+'. Нажми на огонёк.');return;}
+      taps++;love=clamp(love+3.5,0,100);fatigue+=5;
+      particles.push({x:p.x+(Math.random()-.5)*25,y:p.y-20,at:s.elapsed,value:love>60?'мур':'♥',color:'#ca7199'});
+      s.feedback(fatigue>62?'Марсель устал. Сделай небольшую паузу ♡':'Мур! Ещё одно поглаживание засчитано.');
+      const nextPhase=love>=67?2:love>=34?1:0;
+      if(nextPhase>phase){phase=nextPhase;s.feedback('Теперь нажимай на '+zones[phase].name+' — котик подсказывает огоньком.');}
+      if(love>=100){winning=true;s.feedback('Идеальное мурчание! Марсель счастлив ♥');s.after(1.2,()=>s.end(true,1800+(3-mistakes)*250+Math.max(0,500-s.elapsed*3)));return;}
+      if(fatigue>=85){mistakes++;restUntil=s.elapsed+2.7;love=Math.max(0,love-5);s.feedback('Котик поднял лапку: пора сделать паузу.');if(mistakes>=3)s.end(false,taps*15,'Марсель решил немного поспать. В следующей попытке нажимай чуть спокойнее и делай паузы.');}
+    }
+    s.on(c,'pointerdown',e=>{if(e.isPrimary===false)return;e.preventDefault();pet(point(e));});
+    s.on(c,'click',e=>{if(e.detail===0)pet(zones[phase]);});
+    s.on(document,'keydown',e=>{if(['1','2','3',' '].includes(e.key)){e.preventDefault();if(!e.repeat)pet(e.key===' '?zones[phase]:zones[Number(e.key)-1]);}});
+    s.onPause=()=>{cursor=null;handUntil=0;};
     function ellipse(x,y,rx,ry,fill,stroke,width=2){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke();}}
     function path(points,color,width=4){ctx.beginPath();for(let i=0;i<points.length;i++){const p=points[i];if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);}ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.stroke();}
     function draw(){
@@ -260,27 +270,16 @@ window.MiniGames = (() => {
       ctx.restore();
       box(ctx,560,101,207,69,18,resting?'#e1d3eb':'#fff4dc','#c5a1ca',2);label(ctx,winning?'Мур-р-р! ♥':resting?'Пять минут тишины…':love>45?'Мур… Продолжай ♡':'Я внимательно слушаю.',663,124,13,'#986c9a');label(ctx,resting?'Дай котику передохнуть':'Марсель · начальник уюта',663,147,10,'#af8bac');
       if(!resting&&!winning){const z=zones[phase];ctx.beginPath();ctx.ellipse(z.x,z.y,z.rx+3,z.ry+3,0,0,Math.PI*2);ctx.strokeStyle='#fff3be';ctx.lineWidth=3;ctx.setLineDash([5,7]);ctx.stroke();ctx.setLineDash([]);label(ctx,'✦',z.x,z.y-3,24,'#fff3be');}
-      const hand=keyboard?{x:zones[selected].x+Math.sin(s.elapsed*6)*18,y:zones[selected].y}:cursor;if(hand&&!resting&&!winning)label(ctx,'🤚',hand.x+13,hand.y+15,35);
+      const hand=s.elapsed<handUntil?cursor:null;if(hand&&!resting&&!winning)label(ctx,'🤚',hand.x+13,hand.y+15,35);
       for(const p of particles){const age=s.elapsed-p.at;label(ctx,p.value,p.x+Math.sin(age*3)*12,p.y-age*45,20-age*4,p.color);}
       box(ctx,220,386,360,29,12,'#f8d5e5');label(ctx,'МАРСЕЛЬ · ОФИЦИАЛЬНЫЙ ХРАНИТЕЛЬ ПЛЕДА',400,402,11,'#aa7196');
     }
     s.frame=dt=>{
-      const resting=s.elapsed<restUntil;
-      let distance=pending,wrongDistance=wrong;pending=0;wrong=0;
-      if(keyboard){if(selected===phase)distance+=140*dt;else wrongDistance+=90*dt;}
-      if(!winning&&!resting){
-        if(distance>.2){const fast=distance/dt>850,amount=Math.min(distance,420*dt);love=clamp(love+amount*.032*(fast?.35:1),0,100);fatigue+=amount*.05*(fast?1.8:1);goodDistance+=amount;
-          if(s.elapsed-lastParticle>.45){const z=zones[phase];particles.push({x:z.x+(Math.random()-.5)*60,y:z.y-30,at:s.elapsed,value:love>60?'мур':'♥',color:'#ca7199'});lastParticle=s.elapsed;}
-          s.feedback(fast?'Помедленнее, котику нравится нежность.':fatigue>62?'Марсель устал. Отпусти и дай ему передохнуть ♡':'Вот так… Марсель довольно щурится.');
-        }else if(wrongDistance>2){fatigue+=Math.min(wrongDistance,350*dt)*.035;s.feedback(`Сейчас Марсель просит погладить ${zones[phase].name}. Следуй за огоньком.`);}else{fatigue=Math.max(0,fatigue-28*dt);if(fatigue<15)s.feedback('Котик отдохнул. Можно снова гладить.');}
-        const nextPhase=love>=67?2:love>=34?1:0;if(nextPhase>phase){phase=nextPhase;release();keyboard=false;s.feedback(`Новое любимое место — ${zones[phase].name}!`);}
-        if(fatigue>=85){mistakes++;restUntil=s.elapsed+2.7;love=Math.max(0,love-5);release();keyboard=false;s.feedback('Котик поднял лапку: пора сделать паузу.');if(mistakes>=3){s.end(false,goodDistance*.15,'Марсель решил немного поспать. В следующей попытке гладь его медленнее и делай паузы, пока шкала усталости не выросла.');return;}}
-        if(love>=100){winning=true;release();keyboard=false;s.feedback('Идеальное мурчание! Марсель счастлив ♥');s.after(1.2,()=>s.end(true,1800+(3-mistakes)*250+Math.max(0,500-s.elapsed*3)));}
-      }else if(resting||winning)fatigue=Math.max(0,fatigue-34*dt);
+      fatigue=Math.max(0,fatigue-(s.elapsed<restUntil?34:10)*dt);
       particles.splice(0,particles.length,...particles.filter(p=>s.elapsed-p.at<1.6));
-      text(root,'#g-love',`${Math.floor(love)}%`);text(root,'#g-mood','♥'.repeat(3-mistakes)+'♡'.repeat(mistakes));text(root,'#g-strokes',Math.floor(goodDistance/75));
+      text(root,'#g-love',Math.floor(love)+'%');text(root,'#g-mood','♥'.repeat(3-mistakes)+'♡'.repeat(mistakes));text(root,'#g-strokes',taps);
       $(root,'#marcel-love').value=love;$(root,'#marcel-fatigue').value=fatigue;$(root,'#marcel-fatigue').classList.toggle('tired',fatigue>62);
-      text(root,'#marcel-request',winning?'Марсель одобряет! Мур-р-р ♥':s.elapsed<restUntil?'☁ Лапку поднял — пока не гладим, даём передохнуть.':`✦ Погладь ${zones[phase].name} · клавиша ${zones[phase].key} + пробел`);
+      text(root,'#marcel-request',winning?'Марсель одобряет! Мур-р-р ♥':s.elapsed<restUntil?'☁ Лапку поднял — пока не нажимаем, даём передохнуть.':'✦ Нажимай на '+zones[phase].name+' · один тап = одно поглаживание');
       draw();
     };draw();return s;
   }
