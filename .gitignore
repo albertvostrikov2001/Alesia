@@ -1,0 +1,4 @@
+node_modules/
+assets/*.dat
+.DS_Store
+preview-*.png
